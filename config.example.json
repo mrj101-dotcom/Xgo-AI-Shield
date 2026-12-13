@@ -1,1 +1,13 @@
-{"failed_login_threshold":5,"requests_per_minute_threshold":30,"score_alert_threshold":5,"score_block_threshold":8}
+{
+  "failed_login_threshold": 5,
+  "gemini": {
+    "api_key": "",
+    "endpoint": "https://generativelanguage.googleapis.com/v1beta",
+    "model": "gemini-3.8-flash",
+    "pro_model": "gemini-3-pro"
+  },
+  "requests_per_minute_threshold": 30,
+  "score_alert_threshold": 5,
+  "score_block_threshold": 8,
+  "version": "1.3.2"
+}

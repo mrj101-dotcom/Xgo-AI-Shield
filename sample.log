@@ -1,4 +1,4 @@
-# SAMPLE LOG - Garland AI Shield demo data (made-up, NOT a real log)
+# SAMPLE LOG - Xgo AI Shield demo data (made-up, NOT a real log)
 # 20 lines: first 10 normal, last 10 suspicious (failed logins, SQL injection,
 # path traversal, prompt injection, unusual admin API call). Run: python3 ai_shield.py --demo
 2026-12-10T10:00:01 203.0.113.10 GET /home 200 "Mozilla/5.0" user logged in successfully

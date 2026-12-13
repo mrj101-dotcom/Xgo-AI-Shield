@@ -54,7 +54,7 @@ basics. It is educational only, not a security audit.
 - Log logins (success and failure), password resets, admin actions,
   exports, and unusual API calls — with time, IP, and user.
 - Keep logs somewhere an attacker can't easily delete them.
-- Review logs regularly. A monitor like Garland AI Shield can
+- Review logs regularly. A monitor like Xgo AI Shield can
   flag patterns, but a human still has to look at the alerts.
 - Keep personal data out of logs where you can — log that an
   action happened, not the password or message that was sent.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Garland AI Shield — AI Intrusion Guard (demo / educational only)
+Xgo AI Shield — AI Intrusion Guard
 ===============================================================
 A small, honest log monitor. It reads a text log file, looks for
 suspicious patterns, scores each event, prints alerts, and writes a
@@ -38,6 +38,8 @@ import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+VERSION = "1.3.2"
 
 # ---------------------------------------------------------------------------
 # Defaults — override with a config file (see config.example.json)
@@ -87,16 +89,26 @@ TIME_RE = re.compile(r"(\d{2}):(\d{2}):\d{2}")
 
 
 def load_config(path):
-    """Load thresholds from a JSON file, falling back to defaults."""
+    """Load thresholds from a JSON file, falling back to defaults.
+    A missing file warns; a bad file or bad value warns and is ignored —
+    never a crash."""
     config = dict(DEFAULT_CONFIG)
     if path:
         try:
             with open(path, encoding="utf-8") as f:
                 user = json.load(f)
+            if not isinstance(user, dict):
+                raise ValueError("config must be a JSON object")
             for key, value in user.items():
                 if key in config:
-                    config[key] = value
-        except (OSError, json.JSONDecodeError) as exc:
+                    try:
+                        config[key] = int(value)
+                    except (TypeError, ValueError):
+                        print(f"Warning: bad {key} in config; using default {config[key]}.",
+                              file=sys.stderr)
+        except FileNotFoundError:
+            print(f"Warning: config file not found: {path}; using defaults.", file=sys.stderr)
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
             print(f"Warning: could not read config {path} ({exc}); "
                   "using defaults.", file=sys.stderr)
     return config
@@ -179,8 +191,8 @@ def write_blocklist(blocklist, out_path):
     """Write the suggested blocklist. This is a LIST ONLY — it changes
     no firewall or server rules. A human must review it first."""
     header = (
-        "# Garland AI Shield — SUGGESTED blocklist (review before use)\n"
-        "# Demo / educational only. This file changes NOTHING by itself.\n"
+        "# Xgo AI Shield — SUGGESTED blocklist (review before use)\n"
+        "# This file changes NOTHING by itself.\n"
         "# Do NOT feed it straight into a firewall. Check each IP first:\n"
         "# it could be a shared office, a VPN, or a real customer.\n"
     )
@@ -191,11 +203,41 @@ def write_blocklist(blocklist, out_path):
     return out_path
 
 
+def write_report(path, alerts, blocklist, stats):
+    """Write a realistic HTML report (navy/teal/gold, 18px, tabbed screens)."""
+    rows = "".join(
+        f"<tr><td>{a['score']}</td><td>{a['ip']}</td><td>{'; '.join(a['reasons'])}</td>"
+        f"<td>{a['line'][:120]}</td></tr>" for a in alerts)
+    bl = "".join(f"<tr><td>{ip}</td></tr>" for ip in blocklist) or "<tr><td>No IPs suggested for blocking.</td></tr>"
+    html = f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><title>AI Shield — Report</title>
+<style>body{{font-family:Arial,sans-serif;background:#F4F6F8;color:#1B2A3A;font-size:18px;margin:0}}
+header{{background:#0F2A44;color:#fff;padding:20px 24px}}h1{{margin:0;font-size:26px}}h1 span{{background:#C9A227;color:#1B2A3A;font-size:14px;padding:3px 10px;border-radius:20px}}
+nav{{display:flex;gap:8px;background:#fff;border-bottom:2px solid #0E7C7B;padding:10px 24px;flex-wrap:wrap}}
+nav button{{font-size:17px;padding:10px 16px;border:1px solid #D8E0E8;background:#fff;border-radius:8px;cursor:pointer}}
+nav button.active{{background:#0E7C7B;color:#fff}}main{{max-width:960px;margin:0 auto;padding:24px}}
+.card{{background:#fff;border:1px solid #D8E0E8;border-radius:12px;padding:20px;margin-bottom:16px}}
+.screen{{display:none}}.screen.active{{display:block}}table{{width:100%;border-collapse:collapse;font-size:17px}}
+th,td{{text-align:left;padding:10px;border-bottom:1px solid #D8E0E8}}th{{background:#0F2A44;color:#fff}}
+button.primary{{background:#0E7C7B;color:#fff;border:none;padding:12px 18px;font-size:17px;border-radius:8px;cursor:pointer}}</style></head><body>
+<header><h1>AI Shield — Log Report <span>v1.3.2</span></h1><p>{stats['lines_scanned']} lines scanned · {stats['alerts']} alerts · {stats['blocklist_ips']} IP(s) suggested</p></header>
+<nav><button data-s="overview" class="active">Overview</button><button data-s="alerts">Alerts</button><button data-s="block">Blocklist</button><button data-s="help">Help &amp; Privacy</button></nav><main>
+<section class="screen active" id="overview"><div class="card"><h2>Overview</h2><p>Lines scanned: <b>{stats['lines_scanned']}</b> · Unique IPs: <b>{stats['unique_ips']}</b> · Alerts: <b>{stats['alerts']}</b></p><p>Review every alert with a human before acting. A suggested blocklist is a list only — it changes no firewall rules.</p></div></section>
+<section class="screen" id="alerts"><div class="card"><h2>Alerts</h2><table><tr><th>Score</th><th>IP</th><th>Reasons</th><th>Line</th></tr>{rows}</table></div></section>
+<section class="screen" id="block"><div class="card"><h2>Suggested blocklist</h2><table><tr><th>IP</th></tr>{bl}</table><p><button class="primary" id="copy">Copy blocklist</button></p><p id="msg"></p></div></section>
+<section class="screen" id="help"><div class="card"><h2>Help &amp; Privacy</h2><p>Run <code>python3 ai_shield.py --log your.log</code>, or use the built-in sample log. See GUARDRAILS.md for how guardrails work, and PRIVACY.md for privacy: this tool works offline, sends nothing anywhere, and has no account or tracking.</p></div></section></main>
+<script>document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(b.dataset.s).classList.add('active');document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));}}));
+const cb=document.getElementById('copy');if(cb)cb.addEventListener('click',()=>{{const ips={json.dumps(blocklist)};if(navigator.clipboard)navigator.clipboard.writeText(ips.join(String.fromCharCode(10))).then(()=>document.getElementById('msg').textContent='Blocklist copied.');}});</script></body></html>"""
+    Path(path).write_text(html, encoding="utf-8")
+    return path
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Garland AI Shield — demo log monitor. "
+        description="Xgo AI Shield — log monitor. "
                     "Flags suspicious log lines; writes a suggested "
                     "blocklist for human review. Changes no firewall rules.")
+    parser.add_argument("--version", action="version", version="%(prog)s " + VERSION)
     parser.add_argument("--demo", action="store_true",
                         help="Run on the built-in sample.log")
     parser.add_argument("--log", default=None,
@@ -205,11 +247,13 @@ def main(argv=None):
                              "(default: blocklist.txt)")
     parser.add_argument("--config", default=None,
                         help="Optional JSON config file (see config.example.json)")
+    parser.add_argument("--report", default=None, metavar="FILE",
+                        help="Also write an HTML report (Overview / Alerts / Blocklist / Help & Privacy) to FILE")
     args = parser.parse_args(argv)
 
     if args.demo:
         log_path = Path(__file__).with_name("sample.log")
-        print("Running in DEMO mode on sample.log (sample data only).")
+        print("Scanning sample.log — sample data.")
     elif args.log:
         log_path = Path(args.log)
     else:
@@ -220,6 +264,10 @@ def main(argv=None):
     except OSError as exc:
         print(f"Error: could not read log file {log_path}: {exc}", file=sys.stderr)
         return 1
+    if not any(ln.strip() for ln in lines):
+        print(f"Note: log file is empty: {log_path}")
+        print("No lines to scan. That does NOT mean a system is safe.")
+        return 0
 
     config = load_config(args.config)
     alerts, blocklist, stats = analyse(lines, config)
@@ -238,7 +286,18 @@ def main(argv=None):
         print(f"  {'; '.join(alert['reasons'])}")
         print(f"  {alert['line'][:200]}")
 
-    out = write_blocklist(blocklist, args.out)
+    if args.report:
+        try:
+            rp = write_report(args.report, alerts, blocklist, stats)
+            print(f"HTML report written to: {rp}")
+        except OSError as exc:
+            print(f"Error: could not write report to {args.report}: {exc}", file=sys.stderr)
+            return 1
+    try:
+        out = write_blocklist(blocklist, args.out)
+    except OSError as exc:
+        print(f"Error: could not write blocklist to {args.out}: {exc}", file=sys.stderr)
+        return 1
     print(f"\nSuggested blocklist written to: {out}")
     print("REMINDER: this is a list only. Review each IP with a human "
           "before blocking anything. It changes no firewall rules.")
